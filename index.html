@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Próximo Metro do Porto</title>
+<style>
+:root{--bg:#e9edf1;--card:#fff;--soft:#f3f5f8;--tx:#12202d;--mut:#566675;--bd:#d5dce3;--ac:#0a5cad;--ac-tx:#fff;--go:#0a7440;--warn:#8f4a00;--warn-bg:#fff1dc;--sh:0 8px 28px rgba(18,32,45,.16)}
+:root[data-theme=dark]{--bg:#0e151c;--card:#17212b;--soft:#1f2b37;--tx:#e9eff5;--mut:#9dacba;--bd:#2c3a48;--ac:#6db3ff;--ac-tx:#08213b;--go:#58d594;--warn:#ffc67d;--warn-bg:#3a2a12;--sh:0 8px 28px rgba(0,0,0,.5);color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.mut{color:var(--mut)}
+.small{font-size:.84rem}
+
+/* estrutura */
+.shell{display:grid;grid-template-columns:420px minmax(0,1fr);height:100%}
+.panel{overflow-y:auto;padding:16px 16px 24px;display:flex;flex-direction:column;gap:12px;background:var(--bg);scrollbar-width:thin}
+.mapbox{position:relative;border-left:1px solid var(--bd);min-width:0}
+#map{position:absolute;inset:0;background:var(--soft);z-index:0}
+header{display:flex;align-items:center;gap:8px}
+h1{font-size:1.12rem;margin:0;flex:1;font-weight:650;letter-spacing:-.01em}
+.clock{font-weight:650;font-size:1.12rem}
+.ib{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:9px;border:1px solid transparent;background:transparent;padding:0}
+.ib:hover{background:var(--card);border-color:var(--bd)}
+.ib svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib.on svg{fill:#f2b705;stroke:#b98900}
+.tabs{display:none}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px}
+
+/* escolha da viagem */
+.trip{padding:6px 8px 6px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.ends{position:relative}
+.end{display:grid;grid-template-columns:14px 42px minmax(0,1fr) auto;align-items:center;gap:8px;position:relative}
+.end+.end{border-top:1px solid var(--bd)}
+.end::before{content:"";width:11px;height:11px;border-radius:50%;border:3px solid var(--tx);background:var(--card);z-index:1}
+.end.to::before{background:var(--tx)}
+.end:not(.to)::after{content:"";position:absolute;left:5px;top:50%;height:100%;width:2px;background:var(--bd)}
+.end label{color:var(--mut);font-size:.84rem}
+.end input{border:0;background:transparent;padding:12px 0;font-size:1.02rem;font-weight:600;width:100%;min-width:0;outline:0;text-overflow:ellipsis}
+.end input::placeholder{color:var(--mut);font-weight:400;opacity:1}
+.end:focus-within{box-shadow:inset 0 -2px 0 var(--ac)}
+.side{display:flex;flex-direction:column;gap:6px;margin-left:6px}
+.list{position:absolute;z-index:1200;left:-14px;right:-50px;top:100%;margin:4px 0 0;padding:5px;max-height:310px;overflow:auto;list-style:none;background:var(--card);border:1px solid var(--bd);border-radius:12px;box-shadow:var(--sh)}
+.list li{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.list li span:first-child{flex:1}
+.list li[aria-selected=true],.list li:hover{background:var(--soft)}
+.opts{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.1fr);gap:8px}
+.opts label{display:block;font-size:.8rem;color:var(--mut)}
+.opts select,.opts input{display:block;width:100%;margin-top:3px;height:38px;padding:0 8px;border-radius:9px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:.92rem}
+.when{position:relative}
+.when button{position:absolute;right:3px;bottom:3px;height:32px;border:0;border-radius:7px;background:var(--ac);color:var(--ac-tx);font-size:.8rem;font-weight:600;padding:0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--bd);background:var(--card);border-radius:99px;padding:5px 12px;font-size:.86rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip:hover{border-color:var(--ac)}
+.chip.on{background:var(--tx);color:var(--card);border-color:var(--tx)}
+.note{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:8px 12px;font-size:.86rem}
+
+/* letra da linha */
+.ln{--c:#777;--ct:#fff;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 5px;border-radius:99px;background:var(--c);color:var(--ct);font-weight:750;font-size:.82rem;line-height:1;flex:none}
+.ln.s{min-width:18px;height:18px;font-size:.66rem;padding:0 3px}
+.ln.Bx{box-shadow:0 0 0 2px #ffd43b}
+
+/* próximo metro */
+.next{padding:16px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.cd{font-size:3.5rem;line-height:.95;font-weight:700;letter-spacing:-.035em;color:var(--go)}
+.cd small{font-size:1.15rem;font-weight:600;letter-spacing:0;margin-left:5px}
+.cd.word{font-size:2.5rem}
+.at{text-align:right}
+.at b{font-size:1.4rem;display:block;line-height:1.15}
+.leave{margin-top:10px;font-weight:600}
+.legs{margin:16px 0 0;padding:0;list-style:none}
+.legs li{display:grid;grid-template-columns:46px 24px minmax(0,1fr);gap:10px;position:relative;padding-bottom:12px;align-items:start}
+.legs li>.num{font-weight:650;line-height:24px}
+.legs li>div{line-height:24px}
+.legs li>div .small{display:block;line-height:1.3}
+.legs li.ride::after{content:"";position:absolute;left:66px;top:12px;bottom:-12px;width:4px;background:var(--c)}
+.legs li.ride .ln{z-index:1}
+.legs li.stop{padding-bottom:3px;color:var(--mut);font-size:.9rem}
+.legs li.stop>.num{font-weight:400}
+.legs li.stop::after{content:"";position:absolute;left:66px;top:0;bottom:-12px;width:4px;background:var(--c)}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--c,var(--tx));margin:5px;z-index:1}
+.stop .dot{width:8px;height:8px;border-width:2px;margin:8px}
+.legs li:last-child{padding-bottom:0}
+.where{border-top:1px solid var(--bd);padding-top:10px;margin-top:14px}
+.acts{display:flex;gap:8px;margin-top:12px}
+.btn{border:1px solid var(--bd);background:var(--soft);border-radius:9px;padding:7px 13px;font-size:.9rem;font-weight:600}
+.btn:hover{border-color:var(--ac)}
+.btn.on{background:var(--ac);color:var(--ac-tx);border-color:var(--ac)}
+
+/* seguintes */
+.rest{overflow:hidden}
+.row{border-top:1px solid var(--bd)}
+.row:first-child{border-top:0}
+.row>button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:transparent;padding:10px 16px}
+.row>button:hover{background:var(--soft)}
+.row>button:focus-visible{outline-offset:-2px}
+.row .lns{display:flex;gap:3px}
+.row b{font-weight:650}
+.row .in{font-weight:600;white-space:nowrap}
+.row .legs{margin:4px 16px 14px}
+.empty{padding:22px 16px;text-align:center}
+footer{display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-top:6px}
+.link{border:0;background:none;color:var(--ac);padding:0;text-decoration:underline;text-underline-offset:2px}
+
+/* mapa */
+.over{position:absolute;z-index:500;background:var(--card);border:1px solid var(--bd);border-radius:11px;box-shadow:0 2px 10px rgba(0,0,0,.14)}
+.mapinfo{left:12px;bottom:26px;padding:7px 12px;font-size:.86rem;max-width:calc(100% - 24px)}
+.legend{left:56px;top:12px;padding:6px;display:flex;gap:5px}
+.legend button{border:0;background:none;padding:2px;border-radius:99px;opacity:.28}
+.legend button[aria-pressed=true]{opacity:1}
+.nomap{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:24px;z-index:450;background:var(--soft)}
+.tr{width:24px;height:24px;border-radius:50%;background:var(--c);color:var(--ct);border:2px solid #fff;font:750 11px/20px "Segoe UI",system-ui,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5);position:relative}
+.tr.Bx{border-color:#ffd43b}
+.tr.me{box-shadow:0 0 0 4px var(--go),0 2px 8px rgba(0,0,0,.6)}
+.tr i{position:absolute;inset:-9px;transform:rotate(var(--r));pointer-events:none}
+.tr i::before{content:"";position:absolute;left:50%;top:0;margin-left:-5px;border:5px solid transparent;border-top:0;border-bottom:7px solid #1b2733}
+:root[data-theme=dark] .tr i::before{border-bottom-color:#fff}
+.leaflet-container{font:inherit}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-bar a,.leaflet-control-layers,.leaflet-tooltip{background:var(--card)!important;color:var(--tx)!important}
+.leaflet-bar a{border-color:var(--bd)!important}
+.leaflet-tooltip{border-color:var(--bd)!important}
+.leaflet-container .leaflet-control-attribution{background:var(--card);color:var(--mut);opacity:.85}
+.leaflet-container .leaflet-control-attribution a{color:inherit}
+.pop h3{margin:0 0 6px;font-size:1rem}
+.pop ul{list-style:none;margin:0 0 8px;padding:0;max-height:190px;overflow:auto}
+.pop li{display:flex;gap:8px;padding:3px 0;align-items:center}
+.pop .btn{padding:5px 10px;font-size:.84rem}
+
+/* avisos */
+#toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);z-index:3000;background:var(--tx);color:var(--card);padding:12px 16px;border-radius:12px;box-shadow:var(--sh);display:flex;gap:14px;align-items:center;max-width:calc(100vw - 32px)}
+#toast.alarm{background:var(--go);color:var(--card);font-weight:650;font-size:1.05rem}
+#toast button{border:0;background:none;text-decoration:underline;padding:0}
+body.drag::after{content:"Larga aqui os horários (PDF ou GTFS)";position:fixed;inset:12px;z-index:4000;display:grid;place-items:center;border:3px dashed var(--ac);border-radius:18px;background:color-mix(in srgb,var(--card) 88%,transparent);font-size:1.4rem;font-weight:650}
+
+@media (max-width:860px){
+  .shell{display:block;height:auto}
+  .panel{overflow:visible;max-width:560px;margin:0 auto;min-height:100%;padding:calc(12px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom))}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--card);border:1px solid var(--bd);border-radius:11px;padding:4px}
+  .tabs button{border:0;background:none;border-radius:8px;padding:8px;font-weight:600}
+  .tabs button[aria-selected=true]{background:var(--tx);color:var(--card)}
+  .mapbox{display:none}
+  body.vmap .mapbox{display:block;position:fixed;inset:calc(118px + env(safe-area-inset-top)) 0 0;border:0;border-top:1px solid var(--bd)}
+  body.vmap .panel>:not(header):not(.tabs){display:none}
+  .end input,.opts select,.opts input{font-size:16px}
+  .mapinfo{bottom:calc(26px + env(safe-area-inset-bottom))}
+}
+/* mini-janela (só no programa do Windows) */
+body.mini .shell{display:block}
+body.mini .mapbox,body.mini .panel>:not(header):not(#res),body.mini #res>:not(.next),body.mini .next .where,body.mini .next .acts,body.mini h1,body.mini #bTheme{display:none}
+body.mini header{justify-content:space-between}
+body.mini .panel{padding:8px 10px;gap:6px;height:100%;min-height:0}
+body.mini .next{padding:12px}
+body.mini .cd{font-size:2.6rem}body.mini .legs{margin-top:10px}
+@media (prefers-reduced-motion:no-preference){.chip,.btn,.ib{transition:background .12s,border-color .12s}}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#e9edf1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Metro Porto">
+</head>
+<body>
+<div class="shell">
+<div class="panel">
+  <header>
+    <h1>Próximo Metro do Porto</h1>
+    <span class="clock num" id="clock"></span>
+    <button class="ib" id="bMini" hidden title="Mini-janela sempre visível" aria-label="Mini-janela sempre visível"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="6" height="5" fill="currentColor"/></svg></button>
+    <button class="ib" id="bTheme" title="Mudar entre claro e escuro" aria-label="Mudar entre claro e escuro"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+  </header>
+  <div class="tabs" role="tablist"><button role="tab" data-v="" aria-selected="true">Viagem</button><button role="tab" data-v="vmap" aria-selected="false">Mapa</button></div>
+
+  <div class="card trip">
+    <div class="ends">
+      <div class="end"><label for="from">De</label><input id="from" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lFrom" autocomplete="off" spellcheck="false" placeholder="Escolhe a estação">
+        <button class="ib" id="bGeo" title="Estação mais perto de mim" aria-label="Estação mais perto de mim"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+        <ul class="list" id="lFrom" role="listbox" hidden></ul></div>
+      <div class="end to"><label for="to">Para</label><input id="to" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lTo" autocomplete="off" spellcheck="false" placeholder="Qualquer destino">
+        <button class="ib" id="bClear" title="Limpar destino" aria-label="Limpar destino"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <ul class="list" id="lTo" role="listbox" hidden></ul></div>
+    </div>
+    <div class="side">
+      <button class="ib" id="bFav" title="Guardar nos favoritos" aria-label="Guardar nos favoritos"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z"/></svg></button>
+      <button class="ib" id="bSwap" title="Trocar sentido" aria-label="Trocar sentido"><svg viewBox="0 0 24 24"><path d="M8 20V5M4 9l4-4 4 4M16 4v15M20 15l-4 4-4-4"/></svg></button>
+    </div>
+  </div>
+  <div class="chips" id="favs" hidden></div>
+  <div class="opts">
+    <label>Dia<select id="day"><option value="auto">Hoje</option><option value="util">Dias úteis</option><option value="sab">Sábados</option><option value="dom">Dom. e feriados</option></select></label>
+    <label class="when">A partir das<input type="time" id="time"><button id="bNow" hidden>Agora</button></label>
+    <label>A pé até lá<select id="walk"><option value="0">Já lá estou</option><option value="3">3 min</option><option value="5">5 min</option><option value="8">8 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option></select></label>
+  </div>
+  <div id="notes" class="note" hidden></div>
+  <div class="chips" id="dirs" hidden></div>
+  <div id="res" style="display:flex;flex-direction:column;gap:12px" aria-live="off"></div>
+  <footer class="small mut">
+    <div id="src"></div>
+    <div><label for="file" class="link" style="cursor:pointer" tabindex="0" id="bPdf">Carregar novos horários (PDF ou GTFS)</label><input type="file" id="file" accept="application/pdf,.pdf,application/zip,.zip" hidden> <span id="resetBox" hidden>· <button class="link" id="bReset">Repor os originais</button></span></div>
+  </footer>
+</div>
+<div class="mapbox">
+  <div id="map"></div>
+  <div class="over legend" id="legend" hidden></div>
+  <div class="over mapinfo num" id="mapinfo" hidden></div>
+  <div class="nomap" id="nomap"><span id="nomapT">A abrir o mapa…</span><button class="btn" id="bMap" hidden>Tentar outra vez</button></div>
+</div>
+</div>
+<div id="toast" role="alert" hidden><span></span><button>Fechar</button></div>
+
+<script src="dados.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const CDN='https://cdnjs.cloudflare.com/ajax/libs/';
+const DAYS={util:'dias úteis',sab:'sábados',dom:'domingos e feriados'};
+const LCOL={A:['#199FDA','#06202e'],B:['#C63920','#fff'],C:['#A3BE31','#1c2403'],D:['#EBBC14','#2b2300'],E:['#736EB0','#fff'],F:['#EE731C','#2b1000']};
+const COORDS=NET.coords, GEO=NET.geo;
+const HUBS=['Trindade','Senhora da Hora','Casa da Música','Campanhã'];
+const minChange=(a,b)=>(a==='D')!==(b==='D')?5:3; // minutos mínimos para mudar de metro (a linha D fica noutro piso)
+const nice=n=>n.replace(' I ',' / ').replace('Indústrial','Industrial');
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const fmt=m=>{m=((Math.floor(m)%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
+const dur=m=>m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');
+const lcss=L=>{const c=LCOL[L]||['#777','#fff'];return `--c:${c[0]};--ct:${c[1]}`;};
+const disc=(tag,s)=>`<span class="ln ${s?'s':''} ${tag==='Bx'?'Bx':''}" style="${lcss(tag[0])}">${esc(tag)}</span>`;
+const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
+
+/* ===== HORÁRIOS ===== */
+let data=[],byDay={},stations=[],linesAt={};
+const pack=T=>({line:T.line,dest:T.dest,day:T.day,since:T.since,until:T.until,stations:T.stations,rows:T.rows.map(R=>{let p=null;return (R.x?'x':'')+R.c.map(v=>{if(v==null)return '';const o=p==null?v:v-p;p=v;return o;}).join(',');}).join(';')});
+function unpack(T,names){
+  return {line:T.line,dest:T.dest,day:T.day,since:T.since,until:T.until,stations:T.stations||T.st.map(i=>names[i]),
+    rows:T.rows.split(';').map(s=>{const x=s[0]==='x'?1:0;let p=null;return {x,c:s.slice(x).split(',').map(v=>v===''?null:(p=p==null?+v:p+ +v))};})};
+}
+const letters=T=>[...new Set(T.line.split(' / ').map(l=>l[0]))];
+function setData(tables){
+  data=tables;byDay={util:[],sab:[],dom:[]};linesAt={};
+  data.forEach((T,ti)=>{
+    T.stations.forEach(s=>letters(T).forEach(l=>(linesAt[s]=linesAt[s]||new Set()).add(l)));
+    T.rows.forEach((R,ri)=>{const idx=[];R.c.forEach((v,k)=>{if(v!=null)idx.push(k);});if(idx.length<2)return;
+      byDay[T.day].push({id:ti+'.'+ri,T,c:R.c,tag:R.x?'Bx':T.line[0],a:idx[0],b:idx[idx.length-1],idx});});
+  });
+  stations=Object.keys(linesAt).sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}));
+}
+function loadData(){
+  const c=store.get('mp_tables');
+  if(c&&c.v===1){setData(c.tables.map(T=>unpack(T)));return c.name;}
+  setData(BUNDLE.tables.map(T=>unpack(T,BUNDLE.names)));return null;
+}
+
+/* ===== DIA DE SERVIÇO E FERIADOS ===== */
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return new Date(y,Math.floor(n/31)-1,n%31+1);}
+const FIX={'1/1':'Ano Novo','25/4':'Dia da Liberdade','1/5':'Dia do Trabalhador','10/6':'Dia de Portugal','24/6':'São João','15/8':'Assunção de Nossa Senhora','5/10':'Implantação da República','1/11':'Todos os Santos','1/12':'Restauração da Independência','8/12':'Imaculada Conceição','25/12':'Natal'};
+function holiday(d){
+  const f=FIX[d.getDate()+'/'+(d.getMonth()+1)];if(f)return f;
+  const e=easter(d.getFullYear()),diff=Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(e.getFullYear(),e.getMonth(),e.getDate()))/864e5);
+  return {'-2':'Sexta-feira Santa',0:'Páscoa',60:'Corpo de Deus'}[diff]||null;
+}
+const dayType=d=>holiday(d)||d.getDay()===0?'dom':d.getDay()===6?'sab':'util';
+const plus=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+function now(){ // antes das 4h ainda conta como o dia de serviço anterior
+  const d=new Date();let m=d.getHours()*60+d.getMinutes()+d.getSeconds()/60+d.getMilliseconds()/6e4,base=plus(d,0);
+  if(d.getHours()<4){m+=1440;base=plus(d,-1);}
+  return {mins:m,base};
+}
+function ctx(){
+  const n=now(),auto=S.day==='auto',type=dayType(n.base);let mins=n.mins;
+  if(S.time){const [h,m]=S.time.split(':').map(Number);mins=h*60+m+(h<4?1440:0);}
+  return {mins,base:n.base,day:auto?type:S.day,tomorrow:auto?dayType(plus(n.base,1)):S.day,live:!S.time&&(auto||S.day===type),auto};
+}
+
+/* ===== VIAGENS ===== */
+const at=(tr,s)=>{const i=tr.T.stations.indexOf(s);return i>=0&&tr.c[i]!=null?i:-1;};
+function board(from,day,off){
+  const out=[];
+  (byDay[day]||[]).forEach(tr=>{const i=at(tr,from);if(i<0||i>=tr.b)return;
+    out.push({dep:tr.c[i]+off,arr:tr.c[tr.b]+off,board:true,off,legs:[{tr,i,j:tr.b}]});});
+  return out;
+}
+function journeys(from,to,day,off,t0){
+  const trips=byDay[day]||[],out=[],reach={};
+  trips.forEach(tr=>{const j=at(tr,to);if(j<0)return;
+    tr.idx.forEach(k=>{if(k<j){const s=tr.T.stations[k];(reach[s]=reach[s]||[]).push({dep:tr.c[k],arr:tr.c[j],tr,i:k,j});}});});
+  for(const s in reach)reach[s].sort((a,b)=>a.arr-b.arr||b.dep-a.dep);
+  trips.forEach(tr=>{const i=at(tr,from);if(i<0)return;const dep=tr.c[i]+off;if(dep<t0)return;
+    const j=at(tr,to);
+    if(j>i){out.push({dep,arr:tr.c[j]+off,off,legs:[{tr,i,j}]});return;}
+    let best=null;
+    tr.idx.forEach(k=>{if(k<=i)return;const s=tr.T.stations[k],c=tr.c[k];
+      const n=(reach[s]||[]).find(o=>o.dep>=c+minChange(tr.tag[0],o.tr.tag[0]));if(!n)return;
+      const rank=HUBS.indexOf(s)<0?99:HUBS.indexOf(s);
+      if(!best||n.arr<best.n.arr||(n.arr===best.n.arr&&rank<best.rank))best={n,k,rank};});
+    if(best)out.push({dep,arr:best.n.arr+off,off,legs:[{tr,i,j:best.k},{tr:best.n.tr,i:best.n.i,j:best.n.j}]});
+  });
+  // tira as opções piores: outra parte mais tarde e chega mais cedo (mudar de metro conta como +4 min)
+  const cost=o=>o.arr+(o.legs.length-1)*4,keep=[];
+  out.sort((a,b)=>b.dep-a.dep||cost(a)-cost(b));
+  let bestArr=Infinity;
+  out.forEach(o=>{const c=cost(o);if(c<bestArr||(o.legs.length===1&&c<=bestArr)){keep.push(o);bestArr=Math.min(bestArr,c);}});
+  return keep.sort((a,b)=>a.dep-b.dep||a.arr-b.arr);
+}
+function search(c,n){
+  const t0=Math.floor(c.mins)+S.walk;
+  const get=(day,off)=>(S.to?journeys(S.from,S.to,day,off,t0):board(S.from,day,off).filter(o=>o.dep>=t0&&(!dirF||lastOf(o)===dirF))).sort((a,b)=>a.dep-b.dep);
+  let r=get(c.day,0);
+  if(r.length<n)r=r.concat(get(c.tomorrow,1440));
+  return r.slice(0,n);
+}
+const lastOf=o=>{const l=o.legs[o.legs.length-1];return l.tr.T.stations[l.tr.b];};
+
+/* ===== ESTADO ===== */
+const S=Object.assign({from:'Trindade',to:'',walk:0,favs:[],theme:''},store.get('mp_state')||{},{day:'auto',time:''});
+let dirF='',openId='',allStops=false,alarm=null,shown=[];
+const save=()=>store.set('mp_state',{from:S.from,to:S.to,walk:S.walk,favs:S.favs,theme:S.theme});
+const jid=o=>o.off+':'+o.legs.map(l=>l.tr.id).join('+');
+
+function legsHtml(o,all){
+  let h='';
+  o.legs.forEach((l,q)=>{const st=l.tr.T.stations,sty=lcss(l.tr.tag[0]),last=st[l.tr.b],n=l.tr.idx.filter(k=>k>l.i&&k<=l.j).length;
+    const prev=o.legs[q-1];
+    h+=`<li class="ride" style="${sty}"><span class="num">${fmt(l.tr.c[l.i])}</span>${disc(l.tr.tag)}<div><b>${esc(nice(st[l.i]))}</b><span class="small mut">${prev?`Muda de metro (${l.tr.c[l.i]-prev.tr.c[prev.j]} min de espera). `:''}Direção ${esc(nice(last))}, ${n} ${n===1?'paragem':'paragens'}</span></div></li>`;
+    if(all)l.tr.idx.forEach(k=>{if(k>l.i&&k<l.j)h+=`<li class="stop" style="${sty}"><span class="num">${fmt(l.tr.c[k])}</span><span class="dot"></span><div>${esc(nice(st[k]))}</div></li>`;});
+    if(q===o.legs.length-1)h+=`<li style="${sty}"><span class="num">${fmt(l.tr.c[l.j])}</span><span class="dot"></span><div><b>${esc(nice(st[l.j]))}</b></div></li>`;
+  });
+  return `<ul class="legs">${h}</ul>`;
+}
+function whereHtml(o,c){ // onde anda o metro neste momento (estimativa)
+  const l=o.legs[0],t=c.mins-o.off,tr=l.tr;
+  if(!c.live||o.off)return '';
+  if(t<tr.c[tr.a])return tr.a===l.i?'':`Este metro ainda não partiu de ${esc(nice(tr.T.stations[tr.a]))} (sai às ${fmt(tr.c[tr.a])}).`;
+  const nx=tr.idx.find(k=>tr.c[k]>=t);if(nx==null||nx>l.i)return '';
+  const n=tr.idx.filter(k=>k>=nx&&k<l.i).length;
+  return nx===l.i?'O metro deve estar mesmo a chegar.':`O metro deve estar a chegar a <b>${esc(nice(tr.T.stations[nx]))}</b>, a ${n} ${n===1?'paragem':'paragens'} de ti.`;
+}
+function cdHtml(o,c){
+  const w=o.dep-Math.floor(c.mins);
+  if(o.off)return `<div class="cd word num">${fmt(o.dep)}</div>`;
+  if(!c.live)return `<div class="cd word num">${fmt(o.dep)}</div>`;
+  if(w<=0)return '<div class="cd word">Agora</div>';
+  return w<60?`<div class="cd num">${w}<small>min</small></div>`:`<div class="cd word num">${dur(w)}</div>`;
+}
+const longDate=s=>s?new Date(s+'T12:00').toLocaleDateString('pt-PT',{day:'numeric',month:'long',year:'numeric'}):'data desconhecida';
+function render(){
+  const c=ctx(),n=now();
+  $('clock').textContent=fmt(n.mins);
+  $('day').options[0].textContent='Hoje ('+({util:'dia útil',sab:'sábado',dom:'domingo'}[dayType(n.base)]+')').replace('domingo)',holiday(n.base)?'feriado)':'domingo)');
+  $('bNow').hidden=!S.time;
+  const key=n.base.getDate()+'/'+(n.base.getMonth()+1),hol=holiday(n.base),notes=[];
+  if(c.auto&&hol)notes.push(`Hoje é feriado (${hol}): horário de domingos e feriados.`);
+  if(c.auto&&['24/12','25/12','31/12','1/1','23/6','24/6'].includes(key))notes.push('Nesta data o Metro pode ter horários especiais. Confirma em metrodoporto.pt.');
+  const ate=data.map(T=>T.until).filter(Boolean).sort()[0],iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  if(c.auto&&ate&&iso(n.base)>ate)notes.push(`Estes horários eram válidos até ${longDate(ate)}. Descarrega os novos em metrodoporto.pt e carrega-os no fundo desta página.`);
+  $('notes').hidden=!notes.length;$('notes').textContent=notes.join(' ');
+  // filtro de direção (só sem destino escolhido)
+  const ds=S.from&&!S.to?[...new Set(board(S.from,c.day,0).map(lastOf))].sort((a,b)=>a.localeCompare(b,'pt')):[];
+  if(dirF&&!ds.includes(dirF))dirF='';
+  $('dirs').hidden=ds.length<2;
+  $('dirs').innerHTML=ds.length<2?'':[['','Todas as direções'],...ds.map(d=>[d,nice(d)])].map(([v,t])=>`<button class="chip ${dirF===v?'on':''}" data-d="${esc(v)}" aria-pressed="${dirF===v}">${esc(t)}</button>`).join('');
+  const R=$('res');
+  if(!S.from){shown=[];R.innerHTML='<div class="card empty mut">Escolhe a estação de partida.</div>';return;}
+  if(S.from===S.to){shown=[];R.innerHTML='<div class="card empty mut">A partida e o destino são a mesma estação.</div>';return;}
+  const list=shown=search(c,S.to?7:9);
+  if(!list.length){R.innerHTML='<div class="card empty mut">Não há metros para esta viagem nos horários carregados.</div>';return;}
+  const o=list[0],id=jid(o),w=whereHtml(o,c),out=o.dep-S.walk-Math.floor(c.mins);
+  const live=c.live&&!o.off,alOn=alarm&&alarm.id===id;
+  let h='';
+  if(o.off)h+=`<div class="note">Já não há mais metros ${c.auto?'hoje':'nesse dia'}. Estes são os primeiros ${c.auto?'de amanhã':'do dia seguinte'}.</div>`;
+  h+=`<section class="card next" aria-label="Próximo metro"><div class="top"><div>${cdHtml(o,c)}</div><div class="at num">${o.board?`<b>${live?fmt(o.dep):''}</b>`:`<b>${fmt(o.dep)} → ${fmt(o.arr)}</b><span class="mut small">${dur(o.arr-o.dep)}, ${o.legs.length>1?'1 mudança':'direto'}</span>`}</div></div>
+   ${live&&S.walk?`<div class="leave">${out<=0?'Sai já para o apanhar':`Sai daqui a ${dur(out)} (às ${fmt(o.dep-S.walk)})`}</div>`:''}
+   ${legsHtml(o,allStops)}
+   ${w?`<div class="where small mut">${w}</div>`:''}
+   <div class="acts">${live?`<button class="btn ${alOn?'on':''}" data-a="alarm" aria-pressed="${!!alOn}">${alOn?'Aviso às '+fmt(alarm.m):'Avisar-me'}</button>`:''}<button class="btn" data-a="stops" aria-expanded="${allStops}">${allStops?'Esconder paragens':'Ver paragens'}</button></div></section>`;
+  if(list.length>1)h+='<section class="card rest" aria-label="Seguintes">'+list.slice(1).map(o=>{const i=jid(o),op=openId===i,w=o.dep-Math.floor(c.mins);
+    return `<div class="row"><button data-o="${i}" aria-expanded="${op}"><span class="lns">${o.legs.map(l=>disc(l.tr.tag)).join('')}</span><span><b class="num">${fmt(o.dep)}${o.board?'':' → '+fmt(o.arr)}</b> <span class="mut small">${o.board?esc(nice(lastOf(o))):dur(o.arr-o.dep)+(o.legs.length>1?', 1 mudança':'')}</span></span><span class="in num small">${o.off?(c.auto?'amanhã':'dia seguinte'):c.live?(w<=0?'agora':dur(w)):''}</span></button>${op?legsHtml(o,true):''}</div>`;}).join('')+'</section>';
+  if(!o.off){const al=(S.to?journeysAll(c.day):board(S.from,c.day,0).filter(x=>!dirF||lastOf(x)===dirF)).map(x=>x.dep);
+    if(al.length)h+=`<div class="small mut num">Primeiro metro do dia às ${fmt(Math.min(...al))}, último às ${fmt(Math.max(...al))}.</div>`;}
+  R.innerHTML=h;
+}
+let jaKey='',jaVal=[];
+function journeysAll(day){const k=[S.from,S.to,day].join('|');if(k!==jaKey){jaKey=k;jaVal=journeys(S.from,S.to,day,0,0);}return jaVal;}
+function renderTrip(){
+  $('from').value=S.from?nice(S.from):'';$('to').value=S.to?nice(S.to):'';
+  $('bClear').style.visibility=S.to?'':'hidden';
+  const isF=S.favs.some(f=>f[0]===S.from&&f[1]===S.to);
+  $('bFav').classList.toggle('on',isF);$('bFav').setAttribute('aria-pressed',isF);
+  $('bFav').title=isF?'Tirar dos favoritos':'Guardar nos favoritos';
+  $('favs').hidden=!S.favs.length;
+  $('favs').innerHTML=S.favs.map((f,i)=>`<button class="chip ${f[0]===S.from&&f[1]===S.to?'on':''}" data-i="${i}">${esc(nice(f[0]))}${f[1]?' → '+esc(nice(f[1])):''}</button>`).join('');
+}
+function change(p,fit=true){Object.assign(S,p);openId='';dirF='';save();renderTrip();render();drawTrip(fit);updateTrains();}
+
+/* ===== CAIXAS DE PESQUISA ===== */
+function combo(inp,ul,field){
+  let opts=[],cur=0;
+  const close=()=>{ul.hidden=true;inp.setAttribute('aria-expanded','false');inp.removeAttribute('aria-activedescendant');};
+  const draw=q=>{
+    const k=norm(q.trim());
+    opts=stations.filter(s=>norm(nice(s)).includes(k));
+    if(k)opts.sort((a,b)=>(norm(a).startsWith(k)?0:1)-(norm(b).startsWith(k)?0:1));
+    if(field==='to'&&!k)opts=['',...opts];
+    cur=k?0:Math.max(0,opts.indexOf(S[field]));
+    ul.innerHTML=opts.length?opts.map((s,i)=>`<li role="option" id="${ul.id}${i}" data-i="${i}" aria-selected="${i===cur}"><span>${s?esc(nice(s)):'Qualquer destino'}</span>${s?[...linesAt[s]].sort().map(l=>disc(l,1)).join(''):''}</li>`).join(''):'<li class="mut">Nenhuma estação com esse nome</li>';
+    ul.hidden=false;inp.setAttribute('aria-expanded','true');mark();
+  };
+  const mark=()=>{[...ul.children].forEach((li,i)=>li.setAttribute('aria-selected',i===cur));const li=ul.children[cur];if(li&&li.id){inp.setAttribute('aria-activedescendant',li.id);ul.scrollTop=Math.max(0,li.offsetTop-110);}};
+  const pick=i=>{if(opts[i]===undefined)return;close();change({[field]:opts[i]});inp.blur();};
+  inp.onfocus=()=>{inp.select();draw('');};
+  inp.onclick=()=>{if(ul.hidden)draw('');};
+  inp.oninput=()=>draw(inp.value);
+  inp.onblur=()=>{close();renderTrip();};
+  inp.onkeydown=e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(ul.hidden)return draw('');cur=Math.min(opts.length-1,Math.max(0,cur+(e.key==='ArrowDown'?1:-1)));mark();}
+    else if(e.key==='Enter'){e.preventDefault();if(!ul.hidden)pick(cur);}
+    else if(e.key==='Escape')inp.blur();
+  };
+  ul.onmousedown=e=>e.preventDefault();
+  ul.onclick=e=>{const li=e.target.closest('li[data-i]');if(li)pick(+li.dataset.i);};
+}
+combo($('from'),$('lFrom'),'from');combo($('to'),$('lTo'),'to');
+
+/* ===== AÇÕES ===== */
+let toastT=0;
+function toast(msg,kind){const t=$('toast');t.className=kind||'';t.firstChild.textContent=msg;t.hidden=false;clearTimeout(toastT);if(kind!=='alarm')toastT=setTimeout(()=>t.hidden=true,6000);}
+$('toast').lastElementChild.onclick=()=>$('toast').hidden=true;
+$('bSwap').onclick=()=>{if(!S.to)return toast('Escolhe primeiro um destino para trocar o sentido.');change({from:S.to,to:S.from});};
+$('bClear').onclick=()=>change({to:''});
+$('bFav').onclick=()=>{if(!S.from)return;const i=S.favs.findIndex(f=>f[0]===S.from&&f[1]===S.to);if(i>=0)S.favs.splice(i,1);else S.favs.push([S.from,S.to]);save();renderTrip();};
+$('favs').onclick=e=>{const b=e.target.closest('[data-i]');if(b){const f=S.favs[+b.dataset.i];change({from:f[0],to:f[1]});}};
+$('dirs').onclick=e=>{const b=e.target.closest('[data-d]');if(b){dirF=b.dataset.d;openId='';render();updateTrains();}};
+$('day').onchange=e=>{S.day=e.target.value;openId='';render();updateTrains();};
+$('time').onchange=e=>{S.time=e.target.value;openId='';render();updateTrains();};
+$('bNow').onclick=e=>{e.preventDefault();S.time='';$('time').value='';render();updateTrains();};
+$('walk').onchange=e=>{S.walk=+e.target.value;save();render();updateTrains();};
+$('res').onclick=e=>{
+  const r=e.target.closest('[data-o]'),a=e.target.closest('[data-a]');
+  if(r){openId=openId===r.dataset.o?'':r.dataset.o;render();}
+  else if(a&&a.dataset.a==='stops'){allStops=!allStops;render();}
+  else if(a)setAlarm(shown[0]);
+};
+$('bGeo').onclick=()=>{
+  if(!navigator.geolocation)return toast('Este dispositivo não dá a localização.');
+  toast('A procurar a estação mais próxima…');
+  navigator.geolocation.getCurrentPosition(p=>{const me=[p.coords.latitude,p.coords.longitude];
+    let b=null,bd=1e9;stations.forEach(s=>{if(COORDS[s]){const d=dm(me,COORDS[s]);if(d<bd){bd=d;b=s;}}});
+    if(!b||bd>30000)return toast('Parece que estás longe da rede do Metro do Porto.');
+    change({from:b});toast(`${nice(b)} é a mais próxima, a cerca de ${bd<1000?Math.round(bd/50)*50+' m':(bd/1000).toFixed(1).replace('.',',')+' km'} em linha reta.`);
+  },()=>toast('Não consegui obter a tua localização.'),{timeout:10000,maximumAge:60000});
+};
+
+/* aviso para sair */
+let audio=null,lock=null;
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function keepAwake(){ // o iPhone suspende as páginas com o ecrã bloqueado: enquanto há aviso, o ecrã fica ligado
+  if(!IOS||!navigator.wakeLock)return;
+  try{if(!alarm){if(lock)lock.release();lock=null;}else if(!lock||lock.released){lock=await navigator.wakeLock.request('screen');if(!alarm)keepAwake();}}catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&alarm)keepAwake();});
+function setAlarm(o){
+  if(!o)return;
+  if(alarm&&alarm.id===jid(o)){alarm=null;keepAwake();render();return;}
+  const m=Math.max(now().mins,o.dep-(S.walk?S.walk+2:5)); // 2 min antes de sair de casa, ou 5 min antes do metro
+  alarm={id:jid(o),m,at:Date.now()+(m-now().mins)*6e4,msg:`${S.walk?'Está na hora de sair':'O metro está quase a chegar'}: linha ${o.legs[0].tr.tag} às ${fmt(o.dep)} em ${nice(S.from)}`};
+  try{audio=audio||new AudioContext();audio.resume();}catch(e){}
+  if(IOS){keepAwake();toast('Deixa a app aberta no ecrã: o iPhone não deixa tocar o aviso com ela fechada ou o telemóvel bloqueado.');}
+  else if(!window.pywebview&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission();
+  render();
+}
+function fireAlarm(){
+  const msg=alarm.msg;alarm=null;keepAwake();toast(msg,'alarm');render();
+  try{[0,.25,.5,1,1.25,1.5].forEach(t=>{const o=audio.createOscillator(),g=audio.createGain(),s=audio.currentTime+t;o.frequency.value=t%1===.25?1175:880;g.gain.setValueAtTime(.25,s);g.gain.exponentialRampToValueAtTime(.001,s+.22);o.connect(g).connect(audio.destination);o.start(s);o.stop(s+.23);});}catch(e){}
+  try{if(window.pywebview)pywebview.api.alert();else if('Notification' in window&&Notification.permission==='granted')new Notification('Metro do Porto',{body:msg});}catch(e){}
+}
+
+/* tema */
+const sysDark=matchMedia('(prefers-color-scheme:dark)');
+const isDark=()=>S.theme?S.theme==='dark':sysDark.matches;
+function applyTheme(){document.documentElement.dataset.theme=isDark()?'dark':'light';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=isDark()?'#0e151c':'#e9edf1';setTiles();if(window.pywebview&&pywebview.api)pywebview.api.theme(isDark());}
+$('bTheme').onclick=()=>{S.theme=isDark()?'light':'dark';save();applyTheme();};
+sysDark.onchange=applyTheme;
+
+/* programa do Windows */
+function native(){$('bMini').hidden=false;applyTheme();}
+if(window.pywebview&&window.pywebview.api)native();else addEventListener('pywebviewready',native);
+$('bMini').onclick=()=>{const on=!document.body.classList.contains('mini');document.body.classList.toggle('mini',on);$('bMini').title=on?'Voltar à janela completa':'Mini-janela sempre visível';pywebview.api.mini(on);if(!on&&map)setTimeout(()=>map.invalidateSize(),300);};
+
+/* separadores (telemóvel) */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+function setView(v){document.body.classList.toggle('vmap',v==='vmap');document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.v===v));if(v)openMap();}
+const mapVisible=()=>$('map').offsetParent!==null;
+
+/* ===== MAPA ===== */
+const dm=(p,q)=>Math.hypot((p[0]-q[0])*111320,(p[1]-q[1])*83900);
+function loadJs(src,integrity){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;if(integrity){s.integrity=integrity;s.crossOrigin='anonymous';}s.onload=ok;s.onerror=()=>{s.remove();ko(new Error('sem ligação à internet'));};document.head.append(s);});}
+function loadCss(href,integrity){return new Promise((ok,ko)=>{const l=document.createElement('link');l.rel='stylesheet';l.href=href;l.integrity=integrity;l.crossOrigin='anonymous';l.onload=ok;l.onerror=()=>{l.remove();ko(new Error('sem ligação à internet'));};document.head.prepend(l);});}
+function segPoly(a,b){const r=GEO[a+'|'+b];if(r)return r;const q=GEO[b+'|'+a];if(q)return q.slice().reverse();return COORDS[a]&&COORDS[b]?[COORDS[a],COORDS[b]]:null;}
+const pathC=new Map();
+function path(names,i,j){ // traçado entre duas paragens, com distâncias acumuladas
+  const k=names[i]+'|'+names[j]+'|'+(j-i);let p=pathC.get(k);if(p!==undefined)return p;
+  const pts=[];let ok=true;
+  for(let q=i;q<j;q++){const s=segPoly(names[q],names[q+1]);if(!s){ok=false;break;}pts.push(...(pts.length?s.slice(1):s));}
+  if(ok){const cum=[0];for(let q=1;q<pts.length;q++)cum.push(cum[q-1]+dm(pts[q-1],pts[q]));p={pts,cum};}else p=null;
+  pathC.set(k,p);return p;
+}
+function along(p,f){
+  const r=f*p.cum[p.cum.length-1];let k=1;while(k<p.pts.length-1&&p.cum[k]<r)k++;
+  const a=p.pts[k-1],b=p.pts[k],L=p.cum[k]-p.cum[k-1],u=L?Math.min(1,(r-p.cum[k-1])/L):0;
+  return {pos:[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u],ang:Math.atan2((b[1]-a[1])*83900,(b[0]-a[0])*111320)*180/Math.PI};
+}
+function trainsAt(day,t,off){
+  const out=[];
+  (byDay[day]||[]).forEach(tr=>{
+    if(t<tr.c[tr.a]||t>tr.c[tr.b])return;
+    for(let q=0;q<tr.idx.length-1;q++){const i=tr.idx[q],j=tr.idx[q+1],t0=tr.c[i],t1=tr.c[j];
+      if(t<t0||t>t1)continue;
+      const p=path(tr.T.stations,i,j);if(p)out.push({tr,off,j,...along(p,t1>t0?(t-t0)/(t1-t0):0)});break;}
+  });
+  return out;
+}
+let map=null,opening=false,tiles=null,tileMode='',netL,tripL,stL,markers=new Map(),hidden=new Set(),popTrain=null;
+async function openMap(){
+  if(map){map.invalidateSize();drawNet();updateTrains();return;}
+  if(opening)return;opening=true;$('bMap').hidden=true;$('nomapT').textContent='A abrir o mapa…';
+  try{
+    if(!window.L)await Promise.all([loadCss(CDN+'leaflet/1.9.4/leaflet.css','sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H'),loadJs(CDN+'leaflet/1.9.4/leaflet.js','sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH')]);
+    map=L.map('map',{zoomSnap:.5,zoomControl:false});L.control.zoom({zoomInTitle:'Aproximar',zoomOutTitle:'Afastar'}).addTo(map);
+    map.fitBounds(L.latLngBounds(Object.values(COORDS)),{paddingTopLeft:[24,64],paddingBottomRight:[24,64]});
+    const E='https://server.arcgisonline.com/ArcGIS/rest/services/',at={attribution:'Tiles © Esri',maxZoom:19};
+    const simple=L.layerGroup();simple.mp=true;
+    const ruas=L.tileLayer(E+'World_Street_Map/MapServer/tile/{z}/{y}/{x}',at),sat=L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',at);
+    tiles=simple;tiles.url=n=>E+'Canvas/World_'+n+'/MapServer/tile/{z}/{y}/{x}';
+    simple.addTo(map);setTiles();
+    L.control.layers({'Simples':simple,'Ruas':ruas,'Satélite':sat},null,{position:'topright'}).addTo(map);
+    netL=L.layerGroup().addTo(map);tripL=L.layerGroup().addTo(map);stL=L.layerGroup().addTo(map);
+    map.on('zoomend',drawNet);
+    map.on('popupclose',()=>popTrain=null);
+    $('nomap').hidden=true;$('mapinfo').hidden=false;legend();drawNet();drawTrip(!!S.to);updateTrains();
+  }catch(e){$('nomapT').textContent='O mapa precisa de internet. Os horários funcionam na mesma.';$('bMap').hidden=false;}
+  opening=false;
+}
+$('bMap').onclick=openMap;addEventListener('online',()=>{if(!map&&mapVisible())openMap();});
+function setTiles(){
+  if(!tiles)return;const m=isDark()?'Dark':'Light';if(m===tileMode)return;tileMode=m;tiles.clearLayers();
+  [m+'_Gray_Base',m+'_Gray_Reference'].forEach(n=>L.tileLayer(tiles.url(n),{maxNativeZoom:16,maxZoom:19,attribution:'Tiles © Esri, © OpenStreetMap'}).addTo(tiles));
+}
+function netLines(){ // uma sequência de estações por linha
+  const o={};data.forEach(T=>letters(T).forEach(l=>{if(!o[l]||T.stations.length>o[l].length)o[l]=T.stations;}));
+  if(!o.D)o.D=NET.d;return o;
+}
+function legend(){
+  const o=netLines(),has=new Set(data.flatMap(letters));$('legend').hidden=false;
+  $('legend').innerHTML=Object.keys(o).sort().map(l=>`<button data-l="${l}" aria-pressed="${!hidden.has(l)}" title="Linha ${l}${has.has(l)?'':' (sem horário)'}" aria-label="Linha ${l}">${disc(l)}</button>`).join('');
+}
+$('legend').onclick=e=>{const b=e.target.closest('[data-l]');if(!b)return;const l=b.dataset.l;hidden.has(l)?hidden.delete(l):hidden.add(l);legend();drawNet();updateTrains();};
+function drawNet(){ // linhas lado a lado nos troços partilhados
+  if(!map)return;netL.clearLayers();stL.clearLayers();
+  const z=map.getZoom(),w=z<11.5?2.5:z<13?3.5:z<15?5:6,all=netLines(),segs={};
+  const vis=Object.keys(all).sort().filter(l=>!hidden.has(l));
+  vis.forEach(l=>{const s=all[l];for(let i=0;i<s.length-1;i++){const a=s[i],b=s[i+1],id=a<b?a+'|'+b:b+'|'+a;const g=segs[id]=segs[id]||{a,ls:[]};g.ls.push(l);}});
+  vis.forEach(l=>{const s=all[l],line=[];
+    for(let i=0;i<s.length-1;i++){const a=s[i],b=s[i+1],g=segs[a<b?a+'|'+b:b+'|'+a],poly=segPoly(a,b);if(!poly)continue;
+      const off=(g.ls.indexOf(l)-(g.ls.length-1)/2)*w*(g.a===a?1:-1),P=poly.map(p=>map.project(p,z));
+      P.forEach((p,k)=>{const u=P[Math.max(0,k-1)],v=P[Math.min(P.length-1,k+1)],dx=v.x-u.x,dy=v.y-u.y,L2=Math.hypot(dx,dy)||1;
+        line.push(map.unproject([p.x-dy/L2*off,p.y+dx/L2*off],z));});}
+    L.polyline(line,{color:LCOL[l]?LCOL[l][0]:'#777',weight:w,opacity:.95,interactive:false,smoothFactor:.5}).addTo(netL);});
+  const names=new Set(vis.flatMap(l=>all[l]));
+  names.forEach(n=>{const c=COORDS[n];if(!c)return;const end=n===S.from||n===S.to;
+    const m=L.circleMarker(c,{radius:end?8:z<11.5?3:z<13?4.5:6,color:'#1b2733',weight:end?3:1.5,fillColor:n===S.to?'#1b2733':'#fff',fillOpacity:1}).bindTooltip(esc(nice(n)),{permanent:end,direction:'top',offset:[0,-6]}).addTo(stL);
+    m.on('click',()=>stationPop(n,c));});
+}
+function stationPop(n,c){
+  if(!linesAt[n]){L.popup().setLatLng(c).setContent(`<div class="pop"><h3>${esc(nice(n))}</h3>Os horários carregados não incluem a linha D.</div>`).openOn(map);return;}
+  const x=ctx(),l=board(n,x.day,0).filter(o=>o.dep>=Math.floor(x.mins)).sort((a,b)=>a.dep-b.dep).slice(0,5);
+  const el=document.createElement('div');el.className='pop';
+  el.innerHTML=`<h3>${esc(nice(n))}</h3><ul>${l.map(o=>`<li>${disc(o.legs[0].tr.tag,1)}<b class="num">${fmt(o.dep)}</b> ${esc(nice(lastOf(o)))}</li>`).join('')||'<li>Sem mais metros hoje.</li>'}</ul><button class="btn">Partir daqui</button> <button class="btn">Ir para aqui</button>`;
+  const [a,b]=el.querySelectorAll('button');
+  const go=p=>{map.closePopup();change(p,false);};
+  a.onclick=()=>go({from:n,to:S.to===n?'':S.to});b.onclick=()=>go({to:n,from:S.from===n?'':S.from});
+  L.popup().setLatLng(c).setContent(el).openOn(map);
+}
+function trainPop(t){
+  const st=t.tr.T.stations;
+  return `<div class="pop"><h3>${disc(t.tr.tag)} ${esc(nice(st[t.tr.b]))}</h3><ul>${t.tr.idx.filter(k=>k>=t.j).map(k=>`<li><b class="num">${fmt(t.tr.c[k])}</b> ${esc(nice(st[k]))}</li>`).join('')}</ul></div>`;
+}
+function drawTrip(fit){
+  if(!map)return;drawNet();tripL.clearLayers();
+  if(!S.from||!COORDS[S.from])return;
+  if(!S.to){if(fit)map.panTo(COORDS[S.from]);return;}
+  const o=shown[0];if(!o)return;const all=[];
+  o.legs.forEach(l=>{const p=path(l.tr.T.stations,l.i,l.j);if(p){all.push(...p.pts);L.polyline(p.pts,{color:isDark()?'#fff':'#12202d',weight:20,opacity:.2,interactive:false}).addTo(tripL);}});
+  if(fit&&all.length)map.fitBounds(L.latLngBounds(all),{padding:[70,70],maxZoom:14.5});
+}
+function updateTrains(){
+  if(!map||!mapVisible())return;
+  const c=ctx(),list=trainsAt(c.day,c.mins,0).filter(t=>!hidden.has(t.tr.tag[0])),seen=new Set(),me=shown[0]&&!shown[0].off?shown[0].legs[0].tr:null;
+  list.forEach(t=>{
+    const id=c.day+t.tr.id;seen.add(id);let m=markers.get(id);
+    if(!m){m=L.marker(t.pos,{keyboard:false,icon:L.divIcon({className:'',iconSize:[24,24],iconAnchor:[12,12],html:`<div class="tr ${t.tr.tag}" style="${lcss(t.tr.tag[0])}"><i></i>${t.tr.tag}</div>`}),zIndexOffset:1000}).addTo(map);
+      m.on('click',()=>{popTrain=id;L.popup({offset:[0,-8]}).setLatLng(m.getLatLng()).setContent(trainPop(m.t)).openOn(map);popTrain=id;});
+      m.bindTooltip('',{direction:'top',offset:[0,-12]});markers.set(id,m);}
+    else m.setLatLng(t.pos);
+    m.t=t;const d=m.getElement().firstElementChild;d.style.setProperty('--r',t.ang+'deg');d.classList.toggle('me',t.tr===me);
+    m.setTooltipContent(`Linha ${t.tr.tag} para ${esc(nice(t.tr.T.stations[t.tr.b]))}<br>Próxima: ${esc(nice(t.tr.T.stations[t.j]))} (${fmt(t.tr.c[t.j])})`);
+  });
+  markers.forEach((m,id)=>{if(!seen.has(id)){map.removeLayer(m);markers.delete(id);}});
+  $('mapinfo').textContent=`${list.length} ${list.length===1?'metro':'metros'} em circulação às ${fmt(c.mins)}. Posições estimadas pelo horário, não por GPS.`;
+}
+
+/* ===== LER PDF DE HORÁRIOS ===== */
+async function parsePdf(lib,doc,onProgress){
+  const tables={},MES={jan:1,fev:2,feb:2,mar:3,abr:4,apr:4,mai:5,may:5,jun:6,jul:7,ago:8,aug:8,set:9,sep:9,out:10,oct:10,nov:11,dez:12,dec:12};
+  for(let n=1;n<=doc.numPages;n++){
+    onProgress(n,doc.numPages);
+    const page=await doc.getPage(n),vp=page.getViewport({scale:1}),tc=await page.getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>{const t=lib.Util.transform(vp.transform,i.transform);return {s:i.str.trim(),x:t[4],y:t[5],a:Math.round(Math.atan2(t[1],t[0])*180/Math.PI)};});
+    page.cleanup();
+    const sentido=items.find(i=>i.s==='Sentido');if(!sentido)continue;
+    const all=items.map(i=>i.s).join(' ');
+    const day=/Dias Úteis/.test(all)?'util':/Sábados/.test(all)?'sab':/Domingos e Feriados/.test(all)?'dom':null;if(!day)continue;
+    const sm=all.match(/since\s+(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{2,4})/i),mo=sm&&MES[sm[2].toLowerCase()];
+    const since=mo?(sm[3].length===2?'20':'')+sm[3]+'-'+String(mo).padStart(2,'0')+'-'+sm[1].padStart(2,'0'):'';
+    // linhas: letras isoladas perto de "Sentido", excluindo o "A" de "A partir"
+    const partir=items.filter(i=>i.s==='partir');
+    const near=items.filter(i=>/^[A-F]$|^x$/.test(i.s)&&Math.hypot(i.x-sentido.x,i.y-sentido.y)<150&&!partir.some(p=>Math.abs(p.x-i.x)<1.5||Math.abs(p.y-i.y)<1.5));
+    const vert=Math.abs(sentido.a)===90;near.sort((p,q)=>vert?q.y-p.y:p.x-q.x);
+    const lines=[];for(const it of near){if(it.s==='x'&&lines.length)lines[lines.length-1]+='x';else lines.push(it.s);}
+    const line=[...new Set(lines)].join(' / ')||'?';
+    // estações: textos a -90° alinhados pela mesma linha de base
+    const cand=items.filter(i=>i.a===-90&&!/^\d\d:\d\d$/.test(i.s)),byY={};
+    cand.forEach(i=>{const k=Math.round(i.y);byY[k]=(byY[k]||0)+1;});
+    const by=Object.entries(byY).sort((p,q)=>q[1]-p[1])[0];if(!by)continue;
+    const st=cand.filter(i=>Math.abs(i.y-by[0])<2).sort((p,q)=>p.x-q.x);if(st.length<2)continue;
+    const off=9,isBx=/Bx/.test(line),rowMap={};
+    const dashY=new Set(items.filter(i=>i.s==='-'&&st.some(s=>Math.abs(s.x-off-i.x)<8)).map(i=>Math.round(i.y)));
+    const dest=st[st.length-1].s,key=line+'|'+dest+'|'+day;
+    const T=tables[key]||(tables[key]={line,dest,day,since,stations:st.map(s=>s.s),rows:[]});
+    items.filter(i=>/^\d\d:\d\d$/.test(i.s)).forEach(t=>{
+      let best=-1,bd=8;st.forEach((s,k)=>{const d=Math.abs(s.x-off-t.x);if(d<bd){bd=d;best=k;}});
+      if(best<0)return;const [h,m]=t.s.split(':').map(Number),ry=Math.round(t.y);
+      (rowMap[ry]=rowMap[ry]||new Array(st.length).fill(null))[best]=h*60+m+(h<4?1440:0);});
+    Object.keys(rowMap).map(Number).sort((a,b)=>a-b).forEach(y=>T.rows.push({c:rowMap[y],x:isBx&&dashY.has(y)?1:0}));
+  }
+  return Object.values(tables).filter(T=>T.rows.length&&T.line!=='?');
+}
+async function importPdf(buf,name,sig){
+  toast('A ler o PDF…');
+  if(!window.pdfjsLib)await loadJs(CDN+'pdf.js/3.11.174/pdf.min.js','sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e');
+  const W=CDN+'pdf.js/3.11.174/pdf.worker.min.js';
+  try{pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([await (await fetch(W)).text()],{type:'text/javascript'}));}catch(e){pdfjsLib.GlobalWorkerOptions.workerSrc=W;}
+  const doc=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
+  const fresh=await parsePdf(pdfjsLib,doc,(n,t)=>toast(`A ler a página ${n} de ${t}…`));doc.destroy();
+  if(!fresh.length)throw new Error('não encontrei horários do Metro do Porto neste PDF');
+  useTables(fresh,name,sig);
+}
+function useTables(fresh,name,sig){ // substitui só as linhas que vêm no ficheiro novo; as outras ficam como estavam
+  const L=new Set(fresh.flatMap(letters)),tables=data.filter(T=>!letters(T).some(l=>L.has(l))).concat(fresh);
+  store.set('mp_tables',{v:1,name,sig,tables:tables.map(pack)});
+  setData(tables);refreshAll(name);
+  toast(`Horários atualizados a partir de «${name}» (linhas ${[...L].sort().join(', ')}).`);
+}
+/* GTFS: o ficheiro .zip de horários para aplicações publicado em metrodoporto.pt (traz a linha D) */
+async function unzip(buf){
+  const v=new DataView(buf),u=new Uint8Array(buf),out={};let e=buf.byteLength-22;
+  while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('o ficheiro zip está danificado');
+  let p=v.getUint32(e+16,true);
+  for(let n=v.getUint16(e+10,true);n>0;n--){
+    const how=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),at=v.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl)).split('/').pop(),s=at+30+v.getUint16(at+26,true)+v.getUint16(at+28,true),raw=u.subarray(s,s+size);
+    if(/^(calendar|stops|trips|routes|stop_times)\.txt$/.test(name)){
+      const b=how===0?raw:new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      let txt;try{txt=new TextDecoder('utf-8',{fatal:true}).decode(b);}catch(x){txt=new TextDecoder('windows-1252').decode(b);}
+      out[name.slice(0,-4)]=csv(txt);
+    }
+    p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+  }
+  return out;
+}
+function csv(txt){
+  const cells=l=>l.includes('"')?[...l.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(m=>m[1]!==undefined?m[1].replace(/""/g,'"'):m[2]):l.split(',');
+  const L=txt.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim()),h=cells(L[0]).map(s=>s.trim());
+  return L.slice(1).map(l=>{const c=cells(l),o={};h.forEach((k,i)=>o[k]=(c[i]||'').trim());return o;});
+}
+function parseGtfs(z){
+  for(const k of ['calendar','stops','trips','routes','stop_times'])if(!z[k])throw new Error('falta o '+k+'.txt neste zip');
+  const d=now().base,today=d.getFullYear()*1e4+(d.getMonth()+1)*100+d.getDate(),iso=s=>s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6);
+  // períodos: o que está em vigor hoje; senão o próximo; senão o último
+  let cal=z.calendar.filter(c=>+c.start_date<=today&&+c.end_date>=today);
+  if(!cal.length){const f=z.calendar.filter(c=>+c.start_date>today).map(c=>c.start_date).sort()[0]||z.calendar.map(c=>c.start_date).sort().pop();cal=z.calendar.filter(c=>c.start_date===f);}
+  const svc={};cal.forEach(c=>svc[c.service_id]={days:[c.wednesday==='1'&&'util',c.saturday==='1'&&'sab',c.sunday==='1'&&'dom'].filter(Boolean),c});
+  // paragens: usa o nome da estação conhecida mais próxima
+  const stop={};z.stops.forEach(s=>{const p=[+s.stop_lat,+s.stop_lon];let b=null,bd=250;for(const n in COORDS){const q=dm(p,COORDS[n]);if(q<bd){bd=q;b=n;}}
+    stop[s.stop_id]=b||s.stop_name;});
+  const route={};z.routes.forEach(r=>route[r.route_id]=r.route_short_name||r.route_id);
+  const times={};z.stop_times.forEach(s=>{const [h,m]=(s.departure_time||s.arrival_time).split(':').map(Number);if(isNaN(m))return;(times[s.trip_id]=times[s.trip_id]||[]).push([+s.stop_sequence,stop[s.stop_id],h*60+m]);});
+  const groups={};
+  z.trips.forEach(t=>{const s=svc[t.service_id],x=times[t.trip_id],r=route[t.route_id];if(!s||!x||x.length<2||!/^[A-Z]x?$/.test(r))return;
+    x.sort((a,b)=>a[0]-b[0]);if(x[0][2]<240)x.forEach(q=>q[2]+=1440);for(let i=1;i<x.length;i++)if(x[i][2]<x[i-1][2]-720)x[i][2]+=1440;
+    s.days.forEach(day=>{const k=r[0]+'|'+t.direction_id+'|'+day;(groups[k]=groups[k]||{l:r[0],day,c:s.c,trips:[]}).trips.push({x,bx:r.length>1?1:0});});});
+  const out=[];
+  Object.values(groups).forEach(g=>{
+    let left=g.trips;
+    while(left.length){ // a viagem mais longa dá as colunas; as que não encaixam vão para outra tabela
+      const st=left.reduce((a,b)=>b.x.length>a.x.length?b:a).x.map(q=>q[1]),rest=[],rows=[];
+      left.forEach(t=>{const c=new Array(st.length).fill(null);let k=-1;
+        for(const q of t.x){k=st.indexOf(q[1],k+1);if(k<0)break;c[k]=q[2];}
+        if(k<0)rest.push(t);else rows.push({c,x:t.bx});});
+      rows.sort((a,b)=>a.c.find(v=>v!=null)-b.c.find(v=>v!=null));
+      out.push({line:rows.some(r=>r.x)?g.l+' / '+g.l+'x':g.l,dest:st[st.length-1],day:g.day,since:iso(g.c.start_date),until:iso(g.c.end_date),stations:st,rows});
+      left=rest;
+    }
+  });
+  if(!out.length)throw new Error('não encontrei viagens neste GTFS');
+  return out;
+}
+async function pickPdf(f){if(!f)return;try{const b=await f.arrayBuffer();if(new Uint8Array(b)[0]===0x50){toast('A ler os horários…');useTables(parseGtfs(await unzip(b)),f.name);}else await importPdf(b,f.name);}catch(e){toast('Não consegui ler os horários: '+String(e.message).replace(/\.+$/,'')+'.');}}
+$('file').onchange=e=>{pickPdf(e.target.files[0]);e.target.value='';};
+$('bPdf').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}};
+$('bReset').onclick=()=>{store.del('mp_tables');refreshAll(loadData());toast('Voltaste aos horários incluídos na aplicação.');};
+let dragN=0;
+addEventListener('dragenter',e=>{e.preventDefault();dragN++;document.body.classList.add('drag');});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('drag');}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('drag');pickPdf(e.dataTransfer.files[0]);});
+async function checkHpdf(){ // num site: se houver um h.pdf novo na mesma pasta, usa-o
+  if(!/^http/.test(location.protocol)||window.pywebview||location.port==='42817')return;
+  try{const u=new URL('h.pdf',location.href.split(/[?#]/)[0]),r=await fetch(u,{method:'HEAD',cache:'no-cache'});
+    if(!r.ok||/html/i.test(r.headers.get('content-type')||''))return;
+    const size=r.headers.get('content-length')||'',sig=size+'|'+(r.headers.get('last-modified')||''),c=store.get('mp_tables');
+    if(c?c.sig===sig:+size===BUNDLE.size)return;
+    await importPdf(await (await fetch(u,{cache:'no-cache'})).arrayBuffer(),'h.pdf',sig);
+  }catch(e){}
+}
+
+/* ===== ARRANQUE ===== */
+function refreshAll(name){
+  const miss={};if(S.from&&!linesAt[S.from])miss.from=stations[0];if(S.to&&!linesAt[S.to])miss.to='';
+  S.favs=S.favs.filter(f=>linesAt[f[0]]&&(!f[1]||linesAt[f[1]]));
+  jaKey='';markers.forEach(m=>map.removeLayer(m));markers.clear();
+  const g={};data.forEach(T=>letters(T).forEach(l=>{if(!g[l]||T.since>g[l])g[l]=T.since;}));
+  const by={};Object.keys(g).sort().forEach(l=>(by[g[l]]=by[g[l]]||[]).push(l));
+  const d=longDate,ate=data.map(T=>T.until).filter(Boolean).sort()[0];
+  $('src').textContent='Horários em vigor desde '+Object.entries(by).map(([s,l])=>`${d(s)} (linhas ${l.join(', ')})`).join('; ')+(ate?` e válidos até ${d(ate)}`:'')+', com tolerância de 2 minutos.'+(g.D?'':' Sem horários da linha D.');
+  $('resetBox').hidden=!name;
+  if(map)legend();change(miss,false);
+}
+$('walk').value=S.walk;
+applyTheme();refreshAll(loadData());
+let lastMin=-1;
+setInterval(()=>{
+  const m=Math.floor(now().mins);if(m!==lastMin){lastMin=m;render();}
+  if(alarm&&Date.now()>=alarm.at)fireAlarm();
+  if(!S.time)updateTrains();
+},1000);
+if(mapVisible())openMap();
+addEventListener('resize',()=>{if(mapVisible()){if(!map)openMap();else map.invalidateSize();}});
+checkHpdf();
+</script>
+<script>
+if('serviceWorker' in navigator){
+  const sw=navigator.serviceWorker,first=!sw.controller;let fresh=false;
+  // versão nova: recarrega logo se a app acabou de abrir, senão quando voltares a ela
+  const reload=()=>{if(fresh&&!alarm)location.reload();};
+  sw.addEventListener('controllerchange',()=>{if(first)return;fresh=true;if(performance.now()<15000&&document.activeElement===document.body)reload();});
+  sw.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(fresh)reload();else r.update().catch(()=>{});})).catch(()=>{});
+}
+</script>
+</body>
+</html>
