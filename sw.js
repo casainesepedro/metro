@@ -1,5 +1,5 @@
 // Guarda a app no telemóvel para abrir sem internet. O build troca VERSAO quando algum ficheiro muda.
-const CACHE = 'metro-porto-65295e3985b8';
+const CACHE = 'metro-porto-6be3375212c2';
 const APP = ['./', 'dados.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const MAPA = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'];
 

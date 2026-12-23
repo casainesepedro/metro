@@ -107,6 +107,10 @@ h1{font-size:1.12rem;margin:0;flex:1;font-weight:650;letter-spacing:-.01em}
 .row b{font-weight:650}
 .row .in{font-weight:600;white-space:nowrap}
 .row .legs{margin:4px 16px 14px}
+.row .acts{margin:2px 16px 12px}
+.row .acts:empty{display:none}
+.alset{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.alset .link{color:inherit;font-weight:600;padding:4px 0}
 .empty{padding:22px 16px;text-align:center}
 footer{display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-top:6px}
 .link{border:0;background:none;color:var(--ac);padding:0;text-decoration:underline;text-underline-offset:2px}
@@ -331,6 +335,9 @@ const S=Object.assign({from:'Trindade',to:'',walk:0,favs:[],theme:''},store.get(
 let dirF='',openId='',allStops=false,alarm=null,shown=[];
 const save=()=>store.set('mp_state',{from:S.from,to:S.to,walk:S.walk,favs:S.favs,theme:S.theme});
 const jid=o=>o.off+':'+o.legs.map(l=>l.tr.id).join('+');
+const aid=o=>jid(o)+'@'+o.legs[0].i; // o aviso é para esta viagem nesta estação
+function canAlarm(o,c){const n=now();return o.dep>n.mins&&(c.auto||(!o.off&&S.day===dayType(n.base)));} // só viagens que existem mesmo hoje ou amanhã
+const alarmBtn=(o,c)=>{const on=alarm&&alarm.id===aid(o);return canAlarm(o,c)?`<button class="btn ${on?'on':''}" data-a="alarm" data-j="${jid(o)}" aria-pressed="${!!on}">${on?'Aviso às '+fmt(alarm.m):'Avisar-me'}</button>`:'';};
 
 function legsHtml(o,all){
   let h='';
@@ -379,17 +386,17 @@ function render(){
   if(S.from===S.to){shown=[];R.innerHTML='<div class="card empty mut">A partida e o destino são a mesma estação.</div>';return;}
   const list=shown=search(c,S.to?7:9);
   if(!list.length){R.innerHTML='<div class="card empty mut">Não há metros para esta viagem nos horários carregados.</div>';return;}
-  const o=list[0],id=jid(o),w=whereHtml(o,c),out=o.dep-S.walk-Math.floor(c.mins);
-  const live=c.live&&!o.off,alOn=alarm&&alarm.id===id;
-  let h='';
+  const o=list[0],w=whereHtml(o,c),out=o.dep-S.walk-Math.floor(c.mins);
+  const live=c.live&&!o.off;
+  let h=alarm?`<div class="note alset"><span>Aviso às ${fmt(alarm.m)}: ${esc(alarm.what)}</span><button class="link" data-a="unalarm">Cancelar</button></div>`:'';
   if(o.off)h+=`<div class="note">Já não há mais metros ${c.auto?'hoje':'nesse dia'}. Estes são os primeiros ${c.auto?'de amanhã':'do dia seguinte'}.</div>`;
   h+=`<section class="card next" aria-label="Próximo metro"><div class="top"><div>${cdHtml(o,c)}</div><div class="at num">${o.board?`<b>${live?fmt(o.dep):''}</b>`:`<b>${fmt(o.dep)} → ${fmt(o.arr)}</b><span class="mut small">${dur(o.arr-o.dep)}, ${o.legs.length>1?'1 mudança':'direto'}</span>`}</div></div>
    ${live&&S.walk?`<div class="leave">${out<=0?'Sai já para o apanhar':`Sai daqui a ${dur(out)} (às ${fmt(o.dep-S.walk)})`}</div>`:''}
    ${legsHtml(o,allStops)}
    ${w?`<div class="where small mut">${w}</div>`:''}
-   <div class="acts">${live?`<button class="btn ${alOn?'on':''}" data-a="alarm" aria-pressed="${!!alOn}">${alOn?'Aviso às '+fmt(alarm.m):'Avisar-me'}</button>`:''}<button class="btn" data-a="stops" aria-expanded="${allStops}">${allStops?'Esconder paragens':'Ver paragens'}</button></div></section>`;
+   <div class="acts">${alarmBtn(o,c)}<button class="btn" data-a="stops" aria-expanded="${allStops}">${allStops?'Esconder paragens':'Ver paragens'}</button></div></section>`;
   if(list.length>1)h+='<section class="card rest" aria-label="Seguintes">'+list.slice(1).map(o=>{const i=jid(o),op=openId===i,w=o.dep-Math.floor(c.mins);
-    return `<div class="row"><button data-o="${i}" aria-expanded="${op}"><span class="lns">${o.legs.map(l=>disc(l.tr.tag)).join('')}</span><span><b class="num">${fmt(o.dep)}${o.board?'':' → '+fmt(o.arr)}</b> <span class="mut small">${o.board?esc(nice(lastOf(o))):dur(o.arr-o.dep)+(o.legs.length>1?', 1 mudança':'')}</span></span><span class="in num small">${o.off?(c.auto?'amanhã':'dia seguinte'):c.live?(w<=0?'agora':dur(w)):''}</span></button>${op?legsHtml(o,true):''}</div>`;}).join('')+'</section>';
+    return `<div class="row"><button data-o="${i}" aria-expanded="${op}"><span class="lns">${o.legs.map(l=>disc(l.tr.tag)).join('')}</span><span><b class="num">${fmt(o.dep)}${o.board?'':' → '+fmt(o.arr)}</b> <span class="mut small">${o.board?esc(nice(lastOf(o))):dur(o.arr-o.dep)+(o.legs.length>1?', 1 mudança':'')}</span></span><span class="in num small">${o.off?(c.auto?'amanhã':'dia seguinte'):c.live?(w<=0?'agora':dur(w)):''}</span></button>${op?`<div class="acts">${alarmBtn(o,c)}</div>`+legsHtml(o,true):''}</div>`;}).join('')+'</section>';
   if(!o.off){const al=(S.to?journeysAll(c.day):board(S.from,c.day,0).filter(x=>!dirF||lastOf(x)===dirF)).map(x=>x.dep);
     if(al.length)h+=`<div class="small mut num">Primeiro metro do dia às ${fmt(Math.min(...al))}, último às ${fmt(Math.max(...al))}.</div>`;}
   R.innerHTML=h;
@@ -453,7 +460,8 @@ $('res').onclick=e=>{
   const r=e.target.closest('[data-o]'),a=e.target.closest('[data-a]');
   if(r){openId=openId===r.dataset.o?'':r.dataset.o;render();}
   else if(a&&a.dataset.a==='stops'){allStops=!allStops;render();}
-  else if(a)setAlarm(shown[0]);
+  else if(a&&a.dataset.a==='unalarm'){alarm=null;keepAwake();render();}
+  else if(a)setAlarm(shown.find(o=>jid(o)===a.dataset.j));
 };
 $('bGeo').onclick=()=>{
   if(!navigator.geolocation)return toast('Este dispositivo não dá a localização.');
@@ -475,9 +483,9 @@ async function keepAwake(){ // o iPhone suspende as páginas com o ecrã bloquea
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&alarm)keepAwake();});
 function setAlarm(o){
   if(!o)return;
-  if(alarm&&alarm.id===jid(o)){alarm=null;keepAwake();render();return;}
+  if(alarm&&alarm.id===aid(o)){alarm=null;keepAwake();render();return;}
   const m=Math.max(now().mins,o.dep-(S.walk?S.walk+2:5)); // 2 min antes de sair de casa, ou 5 min antes do metro
-  alarm={id:jid(o),m,at:Date.now()+(m-now().mins)*6e4,msg:`${S.walk?'Está na hora de sair':'O metro está quase a chegar'}: linha ${o.legs[0].tr.tag} às ${fmt(o.dep)} em ${nice(S.from)}`};
+  alarm={id:aid(o),m,what:`linha ${o.legs[0].tr.tag} das ${fmt(o.dep)}${o.off?' de amanhã':''} em ${nice(S.from)}`,at:Date.now()+(m-now().mins)*6e4,msg:`${S.walk?'Está na hora de sair':'O metro está quase a chegar'}: linha ${o.legs[0].tr.tag} às ${fmt(o.dep)} em ${nice(S.from)}`};
   try{audio=audio||new AudioContext();audio.resume();}catch(e){}
   if(IOS){keepAwake();toast('Deixa a app aberta no ecrã: o iPhone não deixa tocar o aviso com ela fechada ou o telemóvel bloqueado.');}
   else if(!window.pywebview&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission();
