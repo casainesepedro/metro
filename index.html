@@ -151,6 +151,13 @@ body.drag::after{content:"Larga aqui os horários (PDF ou GTFS)";position:fixed;
   body.vmap .mapbox{display:block;position:fixed;inset:calc(118px + env(safe-area-inset-top)) 0 0;border:0;border-top:1px solid var(--bd)}
   body.vmap .panel>:not(header):not(.tabs){display:none}
   .end input,.opts select,.opts input{font-size:16px}
+  .opts{grid-template-columns:minmax(0,1.25fr) minmax(0,1.03fr) minmax(0,1.12fr)}
+  .opts select{padding:0 2px 0 6px}
+  .opts label{min-width:0}
+  /* o iPhone dá ao campo de hora uma largura própria e centra o texto */
+  .opts input[type=time]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;line-height:36px}
+  .opts input::-webkit-date-and-time-value{text-align:left;margin:0}
+  .when button{padding:0 6px;font-size:.76rem}
   .mapinfo{bottom:calc(26px + env(safe-area-inset-bottom))}
 }
 /* mini-janela (só no programa do Windows) */
